@@ -803,6 +803,14 @@ body {
   font-size: 18px;
 }
 
+.app-version {
+  margin-top: 2px;
+  text-align: center;
+  font-size: 11px;
+  color: var(--text-muted);
+  opacity: 0.7;
+}
+
 .res-subtitle {
   margin: 0 0 12px;
   font-size: 13px;

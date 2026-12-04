@@ -268,7 +268,7 @@ const RANKING_API_URL = "https://script.google.com/macros/s/AKfycbxrY4fY-6yaJSu4
 
   function cancelAutoComplete() {
     if (autoCompleteTimerId) {
-      clearInterval(autoCompleteTimerId);
+      clearTimeout(autoCompleteTimerId);
       autoCompleteTimerId = null;
     }
     if (isAutoCompleting) {
@@ -762,27 +762,16 @@ const RANKING_API_URL = "https://script.google.com/macros/s/AKfycbxrY4fY-6yaJSu4
     let stepCount = 0;
     const MAX_STEPS = 100;
 
-    autoCompleteTimerId = setInterval(() => {
-      let shouldStop = false;
+    function step() {
+      let scheduleNext = false;
       try {
         if (isWon || !isAutoCompleting || ++stepCount > MAX_STEPS) {
-          shouldStop = true;
           return;
         }
 
         // Find lowest rank card that can move to a foundation
         let bestMove = null;
         let minRank = 99;
-
-        if (waste.length > 0) {
-          const wTop = waste[waste.length - 1];
-          for (let f = 0; f < 4; f++) {
-            if (canPlaceOnFoundation(wTop, f) && wTop.rank < minRank) {
-              minRank = wTop.rank;
-              bestMove = { source: { pile: "waste" }, dest: { pile: "foundation", index: f } };
-            }
-          }
-        }
 
         for (let c = 0; c < 7; c++) {
           const col = tableau[c];
@@ -801,20 +790,23 @@ const RANKING_API_URL = "https://script.google.com/macros/s/AKfycbxrY4fY-6yaJSu4
 
         if (bestMove) {
           executeMove(bestMove.source, bestMove.dest, true);
-        } else {
-          shouldStop = true;
+          if (!isWon && isAutoCompleting) {
+            scheduleNext = true;
+          }
         }
-      } catch {
-        shouldStop = true;
       } finally {
-        if (shouldStop) {
+        if (scheduleNext) {
+          autoCompleteTimerId = setTimeout(step, 90);
+        } else {
           cancelAutoComplete();
           if (!isWon) {
             checkAutoCompleteAndWin();
           }
         }
       }
-    }, 95);
+    }
+
+    autoCompleteTimerId = setTimeout(step, 90);
   }
 
   function triggerVictory() {

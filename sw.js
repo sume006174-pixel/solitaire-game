@@ -1,9 +1,9 @@
-const CACHE_NAME = "solitaire-lounge-v4";
+const CACHE_NAME = "solitaire-lounge-v5";
 const ASSETS = [
   "./",
   "./index.html",
-  "./style.css",
-  "./app.js",
+  "./style.css?v=4",
+  "./app.js?v=4",
   "./manifest.json",
   "./icon.svg"
 ];
@@ -30,6 +30,22 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
   // Bypass cache for external API calls (e.g. Google Apps Script) or non-GET requests
   if (event.request.method !== "GET" || url.origin !== self.location.origin) {
+    return;
+  }
+
+  // Network-first for HTML navigation so iOS PWA picks up updates immediately
+  if (event.request.mode === "navigate") {
+    event.respondWith(
+      fetch(event.request)
+        .then((response) => {
+          if (response && response.status === 200) {
+            const clone = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+          }
+          return response;
+        })
+        .catch(() => caches.match(event.request))
+    );
     return;
   }
 
