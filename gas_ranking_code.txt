@@ -1,0 +1,79 @@
+// Googleスプレッドシート「拡張機能 > Apps Script」へそのまま貼り付けてデプロイしてください。
+// デプロイ手順：
+// 1. スプレッドシートを開き「拡張機能」→「Apps Script」を開く
+// 2. このコードをすべて貼り付けて保存
+// 3. 右上「デプロイ」→「新しいデプロイ」→ 種類「ウェブアプリ」
+// 4. 次のユーザーとして実行：「自分」、アクセスできるユーザー：「全員」にしてデプロイ
+// 5. 発行されたウェブアプリURLを app.js 先頭の RANKING_API_URL = "..." に貼り付ける
+
+const SHEET_NAME = "Ranking";
+const HEADERS = ["ニックネーム", "スコア", "タイム秒", "タイム", "モード", "日付", "ステータス"];
+
+function getOrCreateSheet_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sheet = ss.getSheetByName(SHEET_NAME);
+  if (!sheet) {
+    sheet = ss.insertSheet(SHEET_NAME);
+  }
+  if (sheet.getLastRow() === 0) {
+    sheet.appendRow(HEADERS);
+    sheet.getRange(1, 1, 1, HEADERS.length).setFontWeight("bold");
+  }
+  return sheet;
+}
+
+function doGet() {
+  const sheet = getOrCreateSheet_();
+  const lastRow = sheet.getLastRow();
+  if (lastRow <= 1) {
+    return ContentService
+      .createTextOutput(JSON.stringify([]))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+
+  const values = sheet.getRange(2, 1, lastRow - 1, HEADERS.length).getValues();
+  const list = values
+    .filter((row) => row[0] !== "" || row[1] !== "")
+    .map((row) => ({
+      nickname: String(row[0] || "ゲスト"),
+      score: Number(row[1]) || 0,
+      timeSec: Number(row[2]) || 0,
+      time: String(row[3] || "00:00"),
+      mode: String(row[4] || "1枚"),
+      date: String(row[5] || ""),
+      status: String(row[6] || "クリア")
+    }));
+
+  list.sort((a, b) => b.score - a.score || a.timeSec - b.timeSec);
+  const top10 = list.slice(0, 10);
+
+  return ContentService
+    .createTextOutput(JSON.stringify(top10))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function doPost(e) {
+  try {
+    const body = e && e.postData && e.postData.contents ? e.postData.contents : "{}";
+    const data = JSON.parse(body);
+    const sheet = getOrCreateSheet_();
+
+    const nickname = String(data.nickname || "ゲスト").slice(0, 20);
+    const score = Number(data.score) || 0;
+    const timeSec = Number(data.timeSec) || 0;
+    const time = String(data.time || "00:00");
+    const mode = String(data.mode || "1枚");
+    const date = String(data.date || "");
+    const status = String(data.status || "クリア");
+
+    sheet.appendRow([nickname, score, timeSec, time, mode, date, status]);
+
+    return ContentService
+      .createTextOutput(JSON.stringify({ ok: true }))
+      .setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService
+      .createTextOutput(JSON.stringify({ ok: false, error: String(err) }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+}

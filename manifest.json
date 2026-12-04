@@ -1,0 +1,19 @@
+{
+  "name": "ソリティア - Card Lounge",
+  "short_name": "ソリティア",
+  "description": "上品なフェルト調のクロンダイク・ソリティア",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#062118",
+  "theme_color": "#0b3d2c",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

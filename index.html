@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="ソリティア" />
+  <meta name="theme-color" content="#0b3d2c" />
+  <title>ソリティア - Card Lounge</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <link rel="apple-touch-icon" href="icon.svg" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Top Status Bar -->
+    <header class="top-bar">
+      <div class="stat-group">
+        <div class="stat-item">
+          <span class="stat-label">スコア</span>
+          <span id="score-val" class="stat-value">0</span>
+        </div>
+        <div class="stat-item">
+          <span class="stat-label">タイム</span>
+          <span id="time-val" class="stat-value">00:00</span>
+        </div>
+        <div class="stat-item">
+          <span class="stat-label">手数</span>
+          <span id="moves-val" class="stat-value">0</span>
+        </div>
+      </div>
+      <button id="btn-mute" class="icon-btn" type="button" aria-label="サウンド切替" title="サウンド切替">
+        <svg id="icon-sound-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+          <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+          <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+        </svg>
+        <svg id="icon-sound-off" class="hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+          <line x1="23" y1="9" x2="17" y2="15"></line>
+          <line x1="17" y1="9" x2="23" y2="15"></line>
+        </svg>
+      </button>
+    </header>
+
+    <!-- Game Board -->
+    <main id="board" class="board">
+      <!-- Top Row: Stock, Waste, Spacer, 4 Foundations -->
+      <section class="top-row" aria-label="山札と組札">
+        <div id="stock" class="pile slot stock-slot" data-pile="stock" aria-label="山札">
+          <div class="slot-mark">↻</div>
+        </div>
+        <div id="waste" class="pile slot waste-slot" data-pile="waste" aria-label="めくり札"></div>
+        <div class="top-spacer" aria-hidden="true"></div>
+        <div id="foundation-0" class="pile slot foundation-slot" data-pile="foundation" data-index="0" aria-label="組札1"><span class="slot-suit">♠</span></div>
+        <div id="foundation-1" class="pile slot foundation-slot" data-pile="foundation" data-index="1" aria-label="組札2"><span class="slot-suit red">♥</span></div>
+        <div id="foundation-2" class="pile slot foundation-slot" data-pile="foundation" data-index="2" aria-label="組札3"><span class="slot-suit">♣</span></div>
+        <div id="foundation-3" class="pile slot foundation-slot" data-pile="foundation" data-index="3" aria-label="組札4"><span class="slot-suit red">♦</span></div>
+      </section>
+
+      <!-- Tableau: 7 Columns -->
+      <section id="tableau" class="tableau" aria-label="場札">
+        <div id="tableau-0" class="pile tableau-col" data-pile="tableau" data-index="0"></div>
+        <div id="tableau-1" class="pile tableau-col" data-pile="tableau" data-index="1"></div>
+        <div id="tableau-2" class="pile tableau-col" data-pile="tableau" data-index="2"></div>
+        <div id="tableau-3" class="pile tableau-col" data-pile="tableau" data-index="3"></div>
+        <div id="tableau-4" class="pile tableau-col" data-pile="tableau" data-index="4"></div>
+        <div id="tableau-5" class="pile tableau-col" data-pile="tableau" data-index="5"></div>
+        <div id="tableau-6" class="pile tableau-col" data-pile="tableau" data-index="6"></div>
+      </section>
+    </main>
+
+    <!-- Floating Auto-Complete Button -->
+    <button id="btn-autocomplete" class="autocomplete-btn hidden" type="button">
+      <span>✨ 一気にクリア</span>
+    </button>
+
+    <!-- Bottom Toolbar -->
+    <nav class="bottom-bar" aria-label="操作メニュー">
+      <button id="btn-undo" class="tool-btn" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M9 14L4 9l5-5"></path>
+          <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5v0a5.5 5.5 0 0 1-5.5 5.5H11"></path>
+        </svg>
+        <span>待った</span>
+      </button>
+      <button id="btn-hint" class="tool-btn" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M9 18h6"></path>
+          <path d="M10 22h4"></path>
+          <path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.2 1 2v.3h6v-.3c0-.8.4-1.5 1-2A7 7 0 0 0 12 2z"></path>
+        </svg>
+        <span>ヒント</span>
+      </button>
+      <button id="btn-newgame" class="tool-btn" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="4" y="4" width="12" height="16" rx="2"></rect>
+          <path d="M8 2h10a2 2 0 0 1 2 2v14"></path>
+        </svg>
+        <span>新ゲーム</span>
+      </button>
+      <button id="btn-settings" class="tool-btn" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+        </svg>
+        <span>設定</span>
+      </button>
+      <button id="btn-ranking" class="tool-btn" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"></path>
+          <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"></path>
+          <path d="M4 22h16"></path>
+          <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"></path>
+          <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"></path>
+          <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"></path>
+        </svg>
+        <span>ランキング</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Drag & Animation Overlay Layers -->
+  <div id="drag-layer" class="drag-layer" aria-hidden="true"></div>
+  <div id="anim-layer" class="anim-layer" aria-hidden="true"></div>
+  <canvas id="victory-canvas" class="victory-canvas hidden" aria-hidden="true"></canvas>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <!-- New Game Modal -->
+  <div id="modal-newgame" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="title-newgame">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="title-newgame">新しいゲーム</h2>
+        <button class="modal-close" data-close="modal-newgame" type="button" aria-label="閉じる">✕</button>
+      </div>
+      <div class="modal-body menu-actions">
+        <button id="action-new-deal" class="primary-btn" type="button">新しい配りで始める</button>
+        <button id="action-retry-deal" class="secondary-btn" type="button">同じ配りでリトライ</button>
+        <button id="action-giveup" class="danger-btn" type="button">ギブアップして記録する</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings Modal (Strictly 5 items) -->
+  <div id="modal-settings" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="title-settings">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="title-settings">ルール設定</h2>
+        <button class="modal-close" data-close="modal-settings" type="button" aria-label="閉じる">✕</button>
+      </div>
+      <div class="modal-body settings-list">
+        <div class="setting-row">
+          <div class="setting-info">
+            <span class="setting-name">山札のめくり方</span>
+            <span class="setting-desc">変更すると新しいゲームを開始します</span>
+          </div>
+          <div class="segmented" role="group" aria-label="山札のめくり方">
+            <button id="opt-draw-1" class="seg-btn" type="button" data-draw="1">1枚</button>
+            <button id="opt-draw-3" class="seg-btn" type="button" data-draw="3">3枚</button>
+          </div>
+        </div>
+
+        <label class="setting-row">
+          <div class="setting-info">
+            <span class="setting-name">タイムボーナス</span>
+            <span class="setting-desc">10秒毎に-2点／クリア時ボーナス</span>
+          </div>
+          <input id="opt-time-bonus" class="toggle-input" type="checkbox" />
+          <span class="toggle-ui"></span>
+        </label>
+
+        <label class="setting-row">
+          <div class="setting-info">
+            <span class="setting-name">ワンタップ自動移動</span>
+            <span class="setting-desc">タップだけで最適な場所へ移動</span>
+          </div>
+          <input id="opt-auto-move" class="toggle-input" type="checkbox" />
+          <span class="toggle-ui"></span>
+        </label>
+
+        <label class="setting-row">
+          <div class="setting-info">
+            <span class="setting-name">自動クリア（全表時）</span>
+            <span class="setting-desc">裏向き0枚で「一気にクリア」表示</span>
+          </div>
+          <input id="opt-auto-complete" class="toggle-input" type="checkbox" />
+          <span class="toggle-ui"></span>
+        </label>
+
+        <label class="setting-row">
+          <div class="setting-info">
+            <span class="setting-name">ヒント＆待った（1手戻す）</span>
+            <span class="setting-desc">ヒントと1手戻す機能を有効化</span>
+          </div>
+          <input id="opt-assist" class="toggle-input" type="checkbox" />
+          <span class="toggle-ui"></span>
+        </label>
+      </div>
+    </div>
+  </div>
+
+  <!-- Ranking Modal -->
+  <div id="modal-ranking" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="title-ranking">
+    <div class="modal-card modal-card-wide">
+      <div class="modal-header">
+        <h2 id="title-ranking">🏆 ランキング TOP 10</h2>
+        <button class="modal-close" data-close="modal-ranking" type="button" aria-label="閉じる">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="nickname-bar">
+          <label for="input-nickname" class="nickname-label">ニックネーム</label>
+          <input id="input-nickname" class="nickname-input" type="text" maxlength="12" placeholder="ゲスト" />
+        </div>
+        <div id="ranking-source" class="ranking-source">読み込み中...</div>
+        <div class="ranking-table-wrap">
+          <table class="ranking-table">
+            <thead>
+              <tr>
+                <th>順位</th>
+                <th>名前</th>
+                <th>スコア</th>
+                <th>タイム</th>
+                <th>モード</th>
+                <th>日付</th>
+              </tr>
+            </thead>
+            <tbody id="ranking-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Result / Victory Modal -->
+  <div id="modal-result" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="title-result">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="title-result">🎉 クリア！</h2>
+        <button class="modal-close" data-close="modal-result" type="button" aria-label="閉じる">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="result-stats">
+          <div class="result-row"><span>基本スコア</span><strong id="res-base-score">0</strong></div>
+          <div class="result-row" id="res-bonus-row"><span>タイムボーナス</span><strong id="res-time-bonus">+0</strong></div>
+          <div class="result-row result-total"><span>最終スコア</span><strong id="res-total-score">0</strong></div>
+          <div class="result-row"><span>クリアタイム</span><strong id="res-time">00:00</strong></div>
+          <div class="result-row"><span>手数 / モード</span><strong id="res-moves-mode">0手 / 1枚</strong></div>
+        </div>
+        <p id="res-sync-status" class="res-sync-status"></p>
+        <div class="menu-actions">
+          <button id="res-play-again" class="primary-btn" type="button">もう一度遊ぶ</button>
+          <button id="res-open-ranking" class="secondary-btn" type="button">🏆 ランキングを見る</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
