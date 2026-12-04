@@ -1,4 +1,4 @@
-const CACHE_NAME = "solitaire-lounge-v3";
+const CACHE_NAME = "solitaire-lounge-v4";
 const ASSETS = [
   "./",
   "./index.html",

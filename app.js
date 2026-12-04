@@ -223,6 +223,8 @@ const RANKING_API_URL = "https://script.google.com/macros/s/AKfycbxrY4fY-6yaJSu4
     stopTimers();
     stopVictoryAnimation();
     closeAllModals();
+    elAnimLayer.innerHTML = "";
+    elDragLayer.innerHTML = "";
 
     if (!reuseDeal || initialDeck.length !== 52) {
       initialDeck = shuffle(createDeck());
@@ -261,9 +263,17 @@ const RANKING_API_URL = "https://script.google.com/macros/s/AKfycbxrY4fY-6yaJSu4
       clearInterval(timerId);
       timerId = null;
     }
+    cancelAutoComplete();
+  }
+
+  function cancelAutoComplete() {
     if (autoCompleteTimerId) {
       clearInterval(autoCompleteTimerId);
       autoCompleteTimerId = null;
+    }
+    if (isAutoCompleting) {
+      isAutoCompleting = false;
+      updateHud();
     }
   }
 
@@ -298,7 +308,10 @@ const RANKING_API_URL = "https://script.google.com/macros/s/AKfycbxrY4fY-6yaJSu4
   }
 
   function undoMove() {
-    if (!settings.assist || isAutoCompleting || isWon) return;
+    if (!settings.assist || isWon) return;
+    if (isAutoCompleting) {
+      cancelAutoComplete();
+    }
     if (undoStack.length === 0) {
       showToast("これ以上戻せません");
       return;
@@ -734,7 +747,8 @@ const RANKING_API_URL = "https://script.google.com/macros/s/AKfycbxrY4fY-6yaJSu4
       !isAutoCompleting &&
       settings.autoComplete &&
       countFaceDownTableau() === 0 &&
-      ((stock.length === 0 && waste.length === 0) || settings.drawCount === 1);
+      stock.length === 0 &&
+      waste.length === 0;
 
     btnAutoComplete.classList.toggle("hidden", !canAuto);
   }
@@ -743,50 +757,62 @@ const RANKING_API_URL = "https://script.google.com/macros/s/AKfycbxrY4fY-6yaJSu4
     if (isAutoCompleting || isWon) return;
     isAutoCompleting = true;
     btnAutoComplete.classList.add("hidden");
+    updateHud();
+
+    let stepCount = 0;
+    const MAX_STEPS = 100;
 
     autoCompleteTimerId = setInterval(() => {
-      if (isWon) {
-        clearInterval(autoCompleteTimerId);
-        return;
-      }
+      let shouldStop = false;
+      try {
+        if (isWon || !isAutoCompleting || ++stepCount > MAX_STEPS) {
+          shouldStop = true;
+          return;
+        }
 
-      // Find lowest rank card that can move to a foundation
-      let bestMove = null;
-      let minRank = 99;
+        // Find lowest rank card that can move to a foundation
+        let bestMove = null;
+        let minRank = 99;
 
-      if (waste.length > 0) {
-        const wTop = waste[waste.length - 1];
-        for (let f = 0; f < 4; f++) {
-          if (canPlaceOnFoundation(wTop, f) && wTop.rank < minRank) {
-            minRank = wTop.rank;
-            bestMove = { source: { pile: "waste" }, dest: { pile: "foundation", index: f } };
+        if (waste.length > 0) {
+          const wTop = waste[waste.length - 1];
+          for (let f = 0; f < 4; f++) {
+            if (canPlaceOnFoundation(wTop, f) && wTop.rank < minRank) {
+              minRank = wTop.rank;
+              bestMove = { source: { pile: "waste" }, dest: { pile: "foundation", index: f } };
+            }
           }
         }
-      }
 
-      for (let c = 0; c < 7; c++) {
-        const col = tableau[c];
-        if (col.length === 0) continue;
-        const top = col[col.length - 1];
-        for (let f = 0; f < 4; f++) {
-          if (canPlaceOnFoundation(top, f) && top.rank < minRank) {
-            minRank = top.rank;
-            bestMove = {
-              source: { pile: "tableau", index: c, cardIndex: col.length - 1 },
-              dest: { pile: "foundation", index: f }
-            };
+        for (let c = 0; c < 7; c++) {
+          const col = tableau[c];
+          if (col.length === 0) continue;
+          const top = col[col.length - 1];
+          for (let f = 0; f < 4; f++) {
+            if (canPlaceOnFoundation(top, f) && top.rank < minRank) {
+              minRank = top.rank;
+              bestMove = {
+                source: { pile: "tableau", index: c, cardIndex: col.length - 1 },
+                dest: { pile: "foundation", index: f }
+              };
+            }
           }
         }
-      }
 
-      if (bestMove) {
-        executeMove(bestMove.source, bestMove.dest, true);
-      } else if (stock.length > 0 || waste.length > 0) {
-        handleStockTap();
-      } else {
-        // Fallback stop if stuck
-        clearInterval(autoCompleteTimerId);
-        isAutoCompleting = false;
+        if (bestMove) {
+          executeMove(bestMove.source, bestMove.dest, true);
+        } else {
+          shouldStop = true;
+        }
+      } catch {
+        shouldStop = true;
+      } finally {
+        if (shouldStop) {
+          cancelAutoComplete();
+          if (!isWon) {
+            checkAutoCompleteAndWin();
+          }
+        }
       }
     }, 95);
   }
