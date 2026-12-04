@@ -344,6 +344,7 @@ const RANKING_API_URL = "https://script.google.com/macros/s/AKfycbxrY4fY-6yaJSu4
     pushUndo();
     moves++;
 
+    let checkDeadlockAfter = false;
     if (stock.length > 0) {
       const count = Math.min(settings.drawCount, stock.length);
       for (let i = 0; i < count; i++) {
@@ -352,6 +353,7 @@ const RANKING_API_URL = "https://script.google.com/macros/s/AKfycbxrY4fY-6yaJSu4
         waste.push(card);
       }
       playFlip();
+      if (stock.length === 0) checkDeadlockAfter = true;
     } else {
       // Recycle waste back to stock
       recycleCount++;
@@ -366,8 +368,13 @@ const RANKING_API_URL = "https://script.google.com/macros/s/AKfycbxrY4fY-6yaJSu4
         stock.push(card);
       }
       playFlip();
+      checkDeadlockAfter = true;
     }
     renderAll();
+
+    if (checkDeadlockAfter && !isWon && !isAutoCompleting && isDeadlocked()) {
+      triggerDeadlock();
+    }
   }
 
   // Execute Move
@@ -414,6 +421,18 @@ const RANKING_API_URL = "https://script.google.com/macros/s/AKfycbxrY4fY-6yaJSu4
     }
 
     checkAutoCompleteAndWin();
+
+    if (!isWon && !isAutoCompleting && isDeadlocked()) {
+      if (animate) {
+        setTimeout(() => {
+          if (!isWon && !isAutoCompleting && isDeadlocked()) {
+            triggerDeadlock();
+          }
+        }, 230);
+      } else {
+        triggerDeadlock();
+      }
+    }
   }
 
   function getMovingCards(source) {
@@ -437,24 +456,24 @@ const RANKING_API_URL = "https://script.google.com/macros/s/AKfycbxrY4fY-6yaJSu4
     const clone = targetEl.cloneNode(true);
     clone.classList.add("anim-card");
     clone.style.position = "fixed";
-    clone.style.left = `${toRect.left}px`;
-    clone.style.top = `${toRect.top}px`;
+    clone.style.left = "0";
+    clone.style.top = "0";
     clone.style.width = `${toRect.width}px`;
     clone.style.height = `${toRect.height}px`;
-    clone.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
+    clone.style.transform = `translate3d(${toRect.left + dx}px, ${toRect.top + dy}px, 0)`;
 
     targetEl.style.visibility = "hidden";
     elAnimLayer.appendChild(clone);
 
     requestAnimationFrame(() => {
       clone.getBoundingClientRect();
-      clone.style.transform = "translate3d(0, 0, 0)";
+      clone.style.transform = `translate3d(${toRect.left}px, ${toRect.top}px, 0)`;
     });
 
     setTimeout(() => {
       clone.remove();
       targetEl.style.visibility = "";
-    }, 230);
+    }, 215);
   }
 
   // One-tap Auto Move
@@ -586,6 +605,110 @@ const RANKING_API_URL = "https://script.google.com/macros/s/AKfycbxrY4fY-6yaJSu4
       targetEl.classList.add("hint-pulse");
     }
     playFlip();
+  }
+
+  // Deadlock Detection
+  function canPlaceToAnyFoundation(card) {
+    for (let f = 0; f < 4; f++) {
+      if (canPlaceOnFoundation(card, f)) return true;
+    }
+    return false;
+  }
+
+  function isDeadlocked() {
+    // 1. Any tableau top card can move to a foundation
+    for (let c = 0; c < 7; c++) {
+      const col = tableau[c];
+      if (col.length > 0 && canPlaceToAnyFoundation(col[col.length - 1])) {
+        return false;
+      }
+    }
+
+    // 2. Simulate full 1-pass cycle of stock + waste according to drawCount
+    const reachableWasteCards = [];
+    if (waste.length > 0) {
+      reachableWasteCards.push(waste[waste.length - 1]);
+    }
+
+    const simStock = stock.slice();
+    const simWaste = waste.slice();
+
+    while (simStock.length > 0) {
+      const draw = Math.min(settings.drawCount, simStock.length);
+      for (let i = 0; i < draw; i++) {
+        simWaste.push(simStock.pop());
+      }
+      reachableWasteCards.push(simWaste[simWaste.length - 1]);
+    }
+
+    if (simWaste.length > 0) {
+      while (simWaste.length > 0) {
+        simStock.push(simWaste.pop());
+      }
+      while (simStock.length > 0) {
+        const draw = Math.min(settings.drawCount, simStock.length);
+        for (let i = 0; i < draw; i++) {
+          simWaste.push(simStock.pop());
+        }
+        reachableWasteCards.push(simWaste[simWaste.length - 1]);
+      }
+    }
+
+    for (const card of reachableWasteCards) {
+      if (canPlaceToAnyFoundation(card)) return false;
+      for (let c = 0; c < 7; c++) {
+        if (canPlaceOnTableau(card, c)) return false;
+      }
+    }
+
+    // Check if there is a King that could benefit from freeing an empty column
+    let hasMovableKing = reachableWasteCards.some((c) => c.rank === 13);
+    if (!hasMovableKing) {
+      for (let c = 0; c < 7; c++) {
+        const col = tableau[c];
+        for (let i = 1; i < col.length; i++) {
+          if (col[i].faceUp && col[i].rank === 13) {
+            hasMovableKing = true;
+            break;
+          }
+        }
+        if (hasMovableKing) break;
+      }
+    }
+
+    // 3. Useful tableau-to-tableau moves (excluding lateral/pointless loops)
+    for (let c = 0; c < 7; c++) {
+      const col = tableau[c];
+      for (let idx = 0; idx < col.length; idx++) {
+        if (!col[idx].faceUp) continue;
+        const lead = col[idx];
+        const revealsFaceDown = idx > 0 && !col[idx - 1].faceUp;
+        const exposesFoundationCard = idx > 0 && col[idx - 1].faceUp && canPlaceToAnyFoundation(col[idx - 1]);
+        const freesEmptyForKing = idx === 0 && lead.rank !== 13 && hasMovableKing;
+
+        if (!revealsFaceDown && !exposesFoundationCard && !freesEmptyForKing) continue;
+
+        for (let destC = 0; destC < 7; destC++) {
+          if (destC === c) continue;
+          if (idx === 0 && lead.rank === 13 && tableau[destC].length === 0) continue;
+          if (canPlaceOnTableau(lead, destC)) {
+            return false;
+          }
+        }
+      }
+    }
+
+    return true;
+  }
+
+  function triggerDeadlock() {
+    if (isWon) return;
+    isWon = true;
+    isAutoCompleting = false;
+    stopTimers();
+    btnAutoComplete.classList.add("hidden");
+    playError();
+    showResultModal(true, score, 0, true);
   }
 
   // Auto-Complete & Win Detection
@@ -864,7 +987,7 @@ const RANKING_API_URL = "https://script.google.com/macros/s/AKfycbxrY4fY-6yaJSu4
       const isTop = idx === slice.length - 1;
       const cardEl = createCardElement(card);
       if (!isTop) cardEl.classList.remove("playable");
-      cardEl.style.left = `${idx * fanStep}px`;
+      cardEl.style.transform = `translate3d(${idx * fanStep}px, 0, 0)`;
       cardEl.dataset.pile = "waste";
       if (isTop) {
         attachCardPointer(cardEl, { pile: "waste" });
@@ -918,7 +1041,7 @@ const RANKING_API_URL = "https://script.google.com/macros/s/AKfycbxrY4fY-6yaJSu4
       let y = 0;
       cards.forEach((card, cardIdx) => {
         const cardEl = createCardElement(card);
-        cardEl.style.top = `${y}px`;
+        cardEl.style.transform = `translate3d(0, ${y}px, 0)`;
         cardEl.dataset.pile = "tableau";
         cardEl.dataset.index = String(colIdx);
         cardEl.dataset.cardIndex = String(cardIdx);
@@ -997,22 +1120,31 @@ const RANKING_API_URL = "https://script.google.com/macros/s/AKfycbxrY4fY-6yaJSu4
     const dy = e.clientY - dragState.startY;
 
     if (!dragState.isDragging && Math.hypot(dx, dy) >= 8) {
-      startVisualDrag();
+      startVisualDrag(e.clientX, e.clientY);
     }
 
     if (dragState.isDragging && dragState.dragContainer) {
-      dragState.dragContainer.style.left = `${e.clientX - dragState.offsetX}px`;
-      dragState.dragContainer.style.top = `${e.clientY - dragState.offsetY}px`;
+      dragState.latestX = e.clientX - dragState.offsetX;
+      dragState.latestY = e.clientY - dragState.offsetY;
+      if (!dragState.rafId) {
+        dragState.rafId = requestAnimationFrame(() => {
+          if (!dragState || !dragState.dragContainer) return;
+          dragState.dragContainer.style.transform = `translate3d(${dragState.latestX}px, ${dragState.latestY}px, 0)`;
+          dragState.rafId = 0;
+        });
+      }
     }
   }
 
-  function startVisualDrag() {
+  function startVisualDrag(clientX, clientY) {
     dragState.isDragging = true;
     const container = document.createElement("div");
     container.className = "drag-stack";
     container.style.width = `${dragState.cardWidth}px`;
-    container.style.left = `${dragState.startX - dragState.offsetX}px`;
-    container.style.top = `${dragState.startY - dragState.offsetY}px`;
+    container.style.willChange = "transform";
+    const initX = clientX - dragState.offsetX;
+    const initY = clientY - dragState.offsetY;
+    container.style.transform = `translate3d(${initX}px, ${initY}px, 0)`;
 
     const step = Math.max(16, Math.round(dragState.cardHeight * 0.28));
     dragState.moving.forEach((card, i) => {
@@ -1023,8 +1155,9 @@ const RANKING_API_URL = "https://script.google.com/macros/s/AKfycbxrY4fY-6yaJSu4
       }
       const clone = createCardElement(card);
       clone.style.position = "absolute";
-      clone.style.top = `${i * step}px`;
+      clone.style.top = "0";
       clone.style.left = "0";
+      clone.style.transform = `translate3d(0, ${i * step}px, 0)`;
       clone.style.width = `${dragState.cardWidth}px`;
       container.appendChild(clone);
     });
@@ -1086,7 +1219,14 @@ const RANKING_API_URL = "https://script.google.com/macros/s/AKfycbxrY4fY-6yaJSu4
   }
 
   function cleanupVisualDrag(state) {
-    if (state.dragContainer) state.dragContainer.remove();
+    if (state.rafId) {
+      cancelAnimationFrame(state.rafId);
+      state.rafId = 0;
+    }
+    if (state.dragContainer) {
+      state.dragContainer.style.willChange = "auto";
+      state.dragContainer.remove();
+    }
     state.hiddenEls.forEach((el) => {
       el.style.visibility = "";
     });
@@ -1239,8 +1379,26 @@ const RANKING_API_URL = "https://script.google.com/macros/s/AKfycbxrY4fY-6yaJSu4
     document.querySelectorAll(".modal-backdrop").forEach((m) => m.classList.add("hidden"));
   }
 
-  function showResultModal(isGiveUp, baseScore, timeBonusVal) {
-    document.getElementById("title-result").textContent = isGiveUp ? "📊 リザルト（ギブアップ）" : "🎉 クリアおめでとう！";
+  function showResultModal(isGiveUp, baseScore, timeBonusVal, isDeadlock = false) {
+    const titleEl = document.getElementById("title-result");
+    const subtitleEl = document.getElementById("res-subtitle");
+    const retryBtn = document.getElementById("res-retry-deal");
+
+    if (isDeadlock) {
+      titleEl.textContent = "🔒 手詰まり（強制ギブアップ）";
+      subtitleEl.textContent = "手詰まりになりました（出せるカードがありません）";
+      subtitleEl.classList.remove("hidden");
+      retryBtn.classList.remove("hidden");
+    } else if (isGiveUp) {
+      titleEl.textContent = "📊 リザルト（ギブアップ）";
+      subtitleEl.classList.add("hidden");
+      retryBtn.classList.remove("hidden");
+    } else {
+      titleEl.textContent = "🎉 クリアおめでとう！";
+      subtitleEl.classList.add("hidden");
+      retryBtn.classList.add("hidden");
+    }
+
     document.getElementById("res-base-score").textContent = String(baseScore);
     const bonusRow = document.getElementById("res-bonus-row");
     if (settings.timeBonus && !isGiveUp) {
@@ -1306,6 +1464,7 @@ const RANKING_API_URL = "https://script.google.com/macros/s/AKfycbxrY4fY-6yaJSu4
     showResultModal(true, score, 0);
   });
 
+  document.getElementById("res-retry-deal").addEventListener("click", () => startNewGame(true));
   document.getElementById("res-play-again").addEventListener("click", () => startNewGame(false));
   document.getElementById("res-open-ranking").addEventListener("click", () => {
     closeModal("modal-result");
@@ -1354,6 +1513,18 @@ const RANKING_API_URL = "https://script.google.com/macros/s/AKfycbxrY4fY-6yaJSu4
     settings.autoComplete = e.target.checked;
     saveSettings();
     checkAutoCompleteAndWin();
+
+    if (!isWon && !isAutoCompleting && isDeadlocked()) {
+      if (animate) {
+        setTimeout(() => {
+          if (!isWon && !isAutoCompleting && isDeadlocked()) {
+            triggerDeadlock();
+          }
+        }, 230);
+      } else {
+        triggerDeadlock();
+      }
+    }
   });
 
   document.getElementById("opt-assist").addEventListener("change", (e) => {

@@ -243,6 +243,7 @@
         <button class="modal-close" data-close="modal-result" type="button" aria-label="閉じる">✕</button>
       </div>
       <div class="modal-body">
+        <p id="res-subtitle" class="res-subtitle hidden"></p>
         <div class="result-stats">
           <div class="result-row"><span>基本スコア</span><strong id="res-base-score">0</strong></div>
           <div class="result-row" id="res-bonus-row"><span>タイムボーナス</span><strong id="res-time-bonus">+0</strong></div>
@@ -252,7 +253,8 @@
         </div>
         <p id="res-sync-status" class="res-sync-status"></p>
         <div class="menu-actions">
-          <button id="res-play-again" class="primary-btn" type="button">もう一度遊ぶ</button>
+          <button id="res-retry-deal" class="secondary-btn hidden" type="button">同じ配りでリトライ</button>
+          <button id="res-play-again" class="primary-btn" type="button">新しいゲーム</button>
           <button id="res-open-ranking" class="secondary-btn" type="button">🏆 ランキングを見る</button>
         </div>
       </div>
